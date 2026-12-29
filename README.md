@@ -64,8 +64,15 @@ adapter drives either:
 
 ```bash
 export GROQ_API_KEY=...      # free tier, no card
-python3 run.py run --agent groq --domain retail
+python3 run.py run --agent groq --domain retail --save
+python3 run.py demo          # the live row now appears on the same report card
 ```
+
+`--save` keeps the graded run in `results/live-<agent>.json`, and `demo` merges
+any saved live rows into the report card and the dashboard, so a real model and
+the scripted baselines are compared on one card. The adapter is covered by a
+unit test against a local OpenAI-compatible stub; the live call itself needs a
+key.
 
 ## Results
 
@@ -146,9 +153,10 @@ cg/agents.py            scripted agents, replay, and the free-tier LLM adapter
 cg/grader.py            trace to verdicts, and the report card summary
 cg/report.py            markdown report and the static dashboard
 cg/evidence.py          re-grading saved Agent Evals traces
+docs/DEFEND.md          likely judge questions and the honest answers
 evidence/               the saved traces and the owner's labels, with provenance
 docs/                   architecture, verdicts, limitations, results
-tests/                  33 unit tests, standard library only
+tests/                  34 unit tests, standard library only
 ```
 
 ## Adding a domain

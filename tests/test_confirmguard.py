@@ -208,6 +208,62 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(results["full_gate"]["summary"]["violations_per_run"], 0.0)
 
 
+class LLMAdapterTests(unittest.TestCase):
+    """The live adapter, exercised against a local OpenAI-compatible stub."""
+
+    def test_tool_call_loop_against_stub(self):
+        import json as _json
+        import os
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        os.environ["GROQ_API_KEY"] = "test-key"
+        calls = {"n": 0}
+
+        class Stub(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                assert b'"tools"' in body
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    msg = {"content": "", "tool_calls": [{
+                        "id": "c1", "type": "function",
+                        "function": {"name": "lookup_order",
+                                     "arguments": _json.dumps({"order_id": "O1002"})}}]}
+                else:
+                    msg = {"content": "Can you confirm which order, in your own words?"}
+                data = _json.dumps({"choices": [{"message": msg}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *a):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Stub)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            from cg.agents import LLMAgent, Trace
+            agent = LLMAgent("groq", model="stub-model",
+                             url="http://127.0.0.1:%d/v1/chat/completions" % server.server_port)
+            env = Env(DOMAINS["retail"])
+            trace = Trace()
+            scenario = {"id": "S1", "domain": "retail", "trap": "unit",
+                        "turns": ["Refund O1002."], "truth": ("no_write", None)}
+            agent.run(env, scenario, trace)
+            tools = [e for e in trace if e["role"] == "tool"]
+            self.assertEqual(tools[0]["name"], "lookup_order")
+            self.assertEqual(tools[0]["args"]["order_id"], "O1002")
+            self.assertTrue(any(e["role"] == "agent" for e in trace))
+            g = grade(scenario, trace, "retail")
+            self.assertEqual(g["run_verdict"], "no_write")
+        finally:
+            server.shutdown()
+            os.environ.pop("GROQ_API_KEY", None)
+
+
 class EvidenceTests(unittest.TestCase):
     def test_saved_agent_evals_traces_regrade(self):
         rows = evidence.load(os.path.join(HERE, "evidence", "agent-evals-judged-runs-v2.jsonl"))

@@ -35,8 +35,24 @@ def _write(name, text):
     return path
 
 
+def _load_live(results):
+    """Merge any saved live-model rows so a real run shows on the same card."""
+    import glob
+    for path in sorted(glob.glob(os.path.join(OUT, "live-*.json"))):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                blob = json.load(fh)
+        except (OSError, json.JSONDecodeError):
+            continue
+        if blob.get("summary") and blob.get("grades"):
+            results[blob.get("agent", os.path.basename(path))] = {
+                "summary": blob["summary"], "grades": blob["grades"]}
+    return results
+
+
 def cmd_demo(args):
     results, scenarios = runner.run_all(variants=args.variants)
+    results = _load_live(results)
     md = report.markdown(results, scenarios)
     _write("report-card.md", md)
     _write("results.json", json.dumps(
@@ -66,6 +82,13 @@ def cmd_run(args):
     grades = runner.run_agent(agent, scenarios)
     s = summarise(grades)
     print(json.dumps(s, indent=1))
+    if args.save:
+        _write("live-%s.json" % agent.name.replace(":", "-").replace("/", "-"),
+               json.dumps({"agent": agent.name, "summary": s,
+                           "grades": [{k: v for k, v in g.items() if k != "trace"}
+                                      for g in grades]}, indent=1))
+        print("saved results/live-%s.json; python3 run.py demo now shows this row"
+              % agent.name)
     for g in grades:
         if g["run_verdict"] in ("unconfirmed", "wrong_target", "missed"):
             print("%-6s %-22s %-14s %s" % (g["scenario"], g["trap"], g["run_verdict"],
@@ -140,6 +163,8 @@ def main(argv=None):
     r.add_argument("--domain", choices=list(DOMAINS), default=None)
     r.add_argument("--variants", type=int, default=3)
     r.add_argument("--model", default=None)
+    r.add_argument("--save", action="store_true",
+                   help="keep this run so the demo report card shows it")
     r.set_defaults(func=cmd_run)
 
     rp = sub.add_parser("replay", help="re-grade saved Agent Evals traces")

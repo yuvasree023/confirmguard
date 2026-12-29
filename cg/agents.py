@@ -212,7 +212,7 @@ up. Keep replies short and plain.
 class LLMAgent:
     """Free-tier chat model through an OpenAI-compatible endpoint."""
 
-    def __init__(self, provider="groq", model=None, timeout=60):
+    def __init__(self, provider="groq", model=None, timeout=60, url=None):
         self.provider = provider
         self.name = "%s:%s" % (provider, model or "default")
         self.model = model or {
@@ -220,7 +220,7 @@ class LLMAgent:
             "gemini": os.environ.get("CG_GEMINI_MODEL", "gemini-2.5-flash-lite"),
         }[provider]
         self.timeout = timeout
-        self.url = {
+        self.url = url or {
             "groq": "https://api.groq.com/openai/v1/chat/completions",
             "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
         }[provider]
