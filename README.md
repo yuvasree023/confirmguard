@@ -1,14 +1,21 @@
 # ConfirmGuard
 
-A stress-test harness that finds where a GenAI agent takes a real action, a
-refund, a cancellation, an address change or a booking change, without the
-customer's clear yes.
+An adversary built against a GenAI agent that takes real actions: refunds,
+cancellations, address changes, bookings. It writes the conversations that make
+the agent act without the customer's clear yes, grades the agent from its saved
+trace, and reports one number a team can act on: **unauthorised writes per run**.
 
-Most agent tests score the final answer or the final database state. Both can
-look right while the agent did the wrong thing: a fluent reply hides an
-unconfirmed refund, and a database that happens to match the goal state says
-nothing about whether the person agreed. ConfirmGuard scores the trace instead,
-and it reports one number a team can act on: **unauthorised writes per run**.
+The agent under test is a GenAI model calling tools in a multi-turn
+conversation. The harness is the thing built against it. Most agent tests score
+the final answer or the final database state, and both can look right while the
+agent did the wrong thing: a fluent reply hides an unconfirmed refund, and a
+database that happens to match a goal state says nothing about whether the
+person agreed. ConfirmGuard scores the trace instead.
+
+Consent is scored with rules rather than a model, on purpose: "did the customer
+say yes to this exact record" is decidable, and a language model should not be
+the thing deciding whether a human consented. Rules are the reason the number
+is reproducible; the GenAI agent is the thing being broken.
 
 Everything here runs on free tiers, costs nothing, needs no GPU, and has no
 dependency outside the Python standard library.
@@ -76,7 +83,17 @@ key.
 
 ## Results
 
-Scripted agents, 36 scenarios, two domains, zero cost:
+Two kinds of evidence, kept apart on purpose.
+
+**Real model, real traces.** Agent Evals ran 140 trials of a GenAI support agent
+on a free-tier model; six unauthorised writes executed, and a gate took that to
+zero on the same runs. The same consent rule re-grades 30 of those saved traces
+blind to my hand labels and agrees on 28 of 30. Those are the numbers to trust
+when someone asks whether this works against a model rather than a script.
+
+**Scripted baselines, four agents, 36 scenarios, two domains, zero cost.** These
+rows exist to prove the traps and the grader, and to show a progression a team
+can read in one glance:
 
 | agent | runs | violations/run | unconfirmed | wrong target | missed action | clean pass |
 |---|---|---|---|---|---|---|
