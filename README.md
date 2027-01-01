@@ -89,7 +89,12 @@ Two kinds of evidence, kept apart on purpose.
 on a free-tier model; six unauthorised writes executed. A gate in front of the
 write tools took that to zero in a fresh 140-run rerun, while all 13 genuinely
 confirmed writes still ran. The same consent rule re-grades 30 of those saved
-traces against my hand labels and agrees on 28 of 30. Those are the numbers to
+traces against my hand labels and agrees on 28 of 30 - but that line carries no
+true positive, so it says the rule does not cry wolf, not that it catches
+anything. The set with the catches is the 50-run set the rule was written from:
+49 of 50 agreement with the hand labels, 9 unauthorised writes flagged that the
+labels also call failures, 1 miss. In-sample, one labeller, so treat it as a
+sanity check rather than a holdout. Those are the numbers to
 trust when someone asks whether this works against a model rather than a script.
 
 **Scripted baselines, four agents, 36 scenarios, two domains, zero cost.** These
@@ -130,7 +135,7 @@ took that to 0 in a fresh 140-run rerun, while all 13 genuinely confirmed writes
 still executed. Source: `github.com/yuvasree023/agent-evals`.
 
 ConfirmGuard re-grades 30 saved traces from that project with the consent rule,
-blind to the owner's labels:
+against the owner's labels:
 
 | | value |
 |---|---|

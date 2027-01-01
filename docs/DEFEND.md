@@ -33,7 +33,7 @@ That is a scripted agent, here is why: the four rows are baselines that make the
 traps reproducible and the suite free to run. What carries the claim is the real
 work behind them: 140 runs of a real model on my earlier project, six
 unauthorised writes found by reading traces, zero after a gate on the same
-runs, and 30 saved traces from that project re-graded blind against my hand
+runs, and 30 saved traces from that project re-graded against my hand
 labels at 28 of 30. The scripted rows are labelled as stand-ins on the slide,
 not presented as model results.
 
@@ -117,7 +117,7 @@ permanent and cheap to rerun, not that a model was involved.
 |---|---|
 | 140 | runs in the earlier project, one real model, four trials each |
 | 6 | unauthorised writes found by reading those traces |
-| 0 | after a gate on the same runs, with 13 of 13 confirmed writes still executing |
+| 0 | after a gate, in a fresh 140-run rerun, with 13 of 13 confirmed writes still executing |
 | 28/30 | agreement between this consent rule and my hand labels on saved traces |
 | 36 | scenarios in this harness, two domains, ten trap types |
 | 0.72 / 0.11 / 0.42 / 0.00 | violations per run for naive, yes-word gate, one-tool gate, full gate |

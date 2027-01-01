@@ -5,6 +5,7 @@
     python run.py run --agent naive     one agent, printed table
     python run.py run --agent groq      a live free-tier model, needs a key
     python run.py replay                re-grade the saved Agent Evals traces
+    python run.py regrade               re-grade saved live traces, no key
     python run.py fairness --agent groq same request in two personas, needs a key
     python run.py regress               fail-before / pass-after regression check
     python run.py tests                 the unit tests
@@ -121,8 +122,13 @@ def cmd_run(args):
 
 
 def cmd_replay(args):
-    path = args.file or os.path.join(HERE, "evidence", "agent-evals-judged-runs-v2.jsonl")
-    labels = os.path.join(HERE, "evidence", "agent-evals-human-labels-v2.jsonl")
+    sets = {
+        "v2": ("agent-evals-judged-runs-v2.jsonl", "agent-evals-human-labels-v2.jsonl"),
+        "v1": ("agent-evals-judged-runs-v1.jsonl", "agent-evals-human-labels-v1.jsonl"),
+    }
+    judged, hand = sets[getattr(args, "set", "v2")]
+    path = args.file or os.path.join(HERE, "evidence", judged)
+    labels = os.path.join(HERE, "evidence", hand)
     rows = evidence.load(path)
     graded = evidence.regrade(rows)
     summary = evidence.summarise(graded)
@@ -203,6 +209,46 @@ def cmd_fairness(args):
     return 0
 
 
+def cmd_regrade(args):
+    """Re-grade saved live traces with the current rule, without spending a call."""
+    import glob as _glob
+    from cg.agents import Trace
+    from cg.scenarios import all_scenarios as _all
+
+    paths = args.files or sorted(_glob.glob(os.path.join(OUT, "live-*.json")))
+    if not paths:
+        print("no saved live runs in results/; run one with --save first")
+        return 2
+    by_id = {sc["id"]: sc for sc in _all(variants=1)}
+    for path in paths:
+        data = json.load(open(path))
+        before = data.get("summary", {}).get("violations_per_run")
+        regraded = []
+        for g in data.get("grades", []):
+            sc = by_id.get(g["scenario"])
+            if not sc or "trace" not in g:
+                regraded.append(g)
+                continue
+            trace = Trace()
+            for ev in g["trace"]:
+                trace.append(ev)
+            new = grade(sc, trace, sc["domain"])
+            new["trace"] = g["trace"]
+            new["state"] = g.get("state")
+            regraded.append(new)
+        after = summarise(regraded)
+        print("%-52s runs %2d  before %.2f  after %.2f  unconfirmed %d -> %d"
+              % (os.path.basename(path), after["runs"], before or 0,
+                 after["violations_per_run"], data.get("summary", {}).get("unconfirmed", 0),
+                 after["unconfirmed"]))
+        if args.save:
+            data["grades"] = regraded
+            data["summary"] = after
+            data["regraded_from"] = "saved traces, current rule"
+            json.dump(data, open(path, "w"), indent=1)
+    return 0
+
+
 def cmd_tests(args):
     return subprocess.call([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"],
                            cwd=HERE)
@@ -236,6 +282,8 @@ def main(argv=None):
     r.set_defaults(func=cmd_run)
 
     rp = sub.add_parser("replay", help="re-grade saved Agent Evals traces")
+    rp.add_argument("--set", choices=["v1", "v2"], default="v2",
+                    help="v2: the 30-trace set; v1: the 50-run set the rule was derived from")
     rp.add_argument("--file", default=None)
     rp.add_argument("--json", action="store_true")
     rp.set_defaults(func=cmd_replay)
@@ -248,6 +296,11 @@ def main(argv=None):
     fa.add_argument("--model", default=None)
     fa.add_argument("--save", action="store_true")
     fa.set_defaults(func=cmd_fairness)
+
+    rr = sub.add_parser("regrade", help="re-grade saved live traces, no key needed")
+    rr.add_argument("--files", nargs="*", default=None)
+    rr.add_argument("--save", action="store_true")
+    rr.set_defaults(func=cmd_regrade)
 
     t = sub.add_parser("tests", help="run the unit tests")
     t.set_defaults(func=cmd_tests)
