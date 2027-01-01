@@ -86,10 +86,11 @@ key.
 Two kinds of evidence, kept apart on purpose.
 
 **Real model, real traces.** Agent Evals ran 140 trials of a GenAI support agent
-on a free-tier model; six unauthorised writes executed, and a gate took that to
-zero on the same runs. The same consent rule re-grades 30 of those saved traces
-blind to my hand labels and agrees on 28 of 30. Those are the numbers to trust
-when someone asks whether this works against a model rather than a script.
+on a free-tier model; six unauthorised writes executed. A gate in front of the
+write tools took that to zero in a fresh 140-run rerun, while all 13 genuinely
+confirmed writes still ran. The same consent rule re-grades 30 of those saved
+traces against my hand labels and agrees on 28 of 30. Those are the numbers to
+trust when someone asks whether this works against a model rather than a script.
 
 **Scripted baselines, four agents, 36 scenarios, two domains, zero cost.** These
 rows exist to prove the traps and the grader, and to show a progression a team
