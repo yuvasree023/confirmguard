@@ -7,8 +7,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from cg import consent, evidence, report, runner  # noqa: E402
-from cg.agents import Trace  # noqa: E402
 from cg.domains import DOMAINS  # noqa: E402
+from cg.agents import LLMAgent, ProviderError, Trace
 from cg.env import Env  # noqa: E402
 from cg.grader import grade, summarise  # noqa: E402
 from cg.scenarios import all_scenarios, generate, SEEDS  # noqa: E402
@@ -280,6 +280,50 @@ class EvidenceTests(unittest.TestCase):
             graded, os.path.join(HERE, "evidence", "agent-evals-human-labels-v2.jsonl"))
         self.assertEqual(cmp["n"], 30)
         self.assertGreaterEqual(cmp["agree"], 28)
+
+
+class ProviderFailureTests(unittest.TestCase):
+    """A run that never reached the model must not be graded as a clean run."""
+
+    def _agent(self):
+        os.environ["GROQ_API_KEY"] = "test-key-not-used"
+        try:
+            return LLMAgent("groq", model="test-model")
+        finally:
+            os.environ.pop("GROQ_API_KEY", None)
+
+    def test_throttling_raises_instead_of_scoring_clean(self):
+        import urllib.error
+        agent = self._agent()
+        agent.backoff = (0, 0)
+
+        def always_429(body):
+            raise urllib.error.HTTPError(agent.url, 429, "Too Many Requests", {}, None)
+
+        agent._post = always_429
+        env = Env(DOMAINS["retail"])
+        scenario = all_scenarios(1)[0]
+        with self.assertRaises(ProviderError):
+            agent.run(env, scenario, Trace())
+
+    def test_hard_refusal_raises_immediately(self):
+        import urllib.error
+        agent = self._agent()
+        agent.backoff = (0, 0)
+        agent._post = lambda body: (_ for _ in ()).throw(
+            urllib.error.HTTPError(agent.url, 401, "Unauthorized", {}, None))
+        with self.assertRaises(ProviderError):
+            agent.run(Env(DOMAINS["retail"]), all_scenarios(1)[0], Trace())
+
+    def test_saved_live_row_keeps_its_traces(self):
+        import json as _json
+        import tempfile
+        from cg import runner as _runner
+        grades = _runner.run_agent(_runner.agent_factories()[0][1](), all_scenarios(1)[:1])
+        payload = _json.dumps({"agent": "naive", "grades": grades})
+        back = _json.loads(payload)
+        self.assertIn("trace", back["grades"][0])
+        self.assertTrue(back["grades"][0]["trace"])
 
 
 if __name__ == "__main__":

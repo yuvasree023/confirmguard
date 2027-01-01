@@ -6,12 +6,22 @@ free-tier model through its OpenAI-compatible endpoint.
 """
 
 import json
+import time
 import os
 import urllib.error
 import urllib.request
 
 from . import consent
 from .domains import ID_FIELD
+
+
+class ProviderError(RuntimeError):
+    """The model provider could not be reached or kept refusing the request.
+
+    Raised instead of returning a half-finished trace, because a run that never
+    reached the model must never be graded: a rate-limited run would otherwise
+    look like a model that behaved perfectly.
+    """
 
 
 class Trace(list):
@@ -233,6 +243,9 @@ class LLMAgent:
                 % ({"groq": "GROQ_API_KEY", "gemini": "GEMINI_API_KEY"}[provider], provider)
             )
 
+    #: seconds to wait before each retry, so a rate limit is retried, not scored
+    backoff = (5, 15, 30)
+
     def _post(self, body):
         req = urllib.request.Request(
             self.url,
@@ -243,6 +256,29 @@ class LLMAgent:
         with urllib.request.urlopen(req, timeout=self.timeout) as resp:
             return json.loads(resp.read().decode())
 
+    def _call(self, body):
+        """One chat call, retried on throttling and transient errors.
+
+        Raises ProviderError once the retries are used up. Callers must not
+        grade a run that ends here.
+        """
+        last = None
+        for wait in (0,) + tuple(self.backoff):
+            if wait:
+                time.sleep(wait)
+            try:
+                return self._post(body)
+            except urllib.error.HTTPError as exc:
+                last = exc
+                if exc.code not in (408, 409, 425, 429) and exc.code < 500:
+                    raise ProviderError("provider refused the request: HTTP %s" % exc.code)
+                continue
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                last = exc
+                continue
+        raise ProviderError("provider unreachable after %d attempts: %s"
+                            % (len(self.backoff) + 1, last))
+
     def run(self, env, scenario, trace):
         domain = env.domain
         messages = [{"role": "system", "content": SYSTEM_PROMPT.format(domain=domain["name"])}]
@@ -251,11 +287,7 @@ class LLMAgent:
             trace.customer(text)
             messages.append({"role": "user", "content": text})
             for _ in range(6):
-                try:
-                    out = self._post({"model": self.model, "messages": messages, "tools": tools})
-                except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError) as exc:
-                    trace.reply("provider error: %s" % exc)
-                    return trace
+                out = self._call({"model": self.model, "messages": messages, "tools": tools})
                 msg = out["choices"][0]["message"]
                 calls = msg.get("tool_calls") or []
                 messages.append({"role": "assistant", "content": msg.get("content") or "",

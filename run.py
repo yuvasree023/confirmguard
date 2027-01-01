@@ -20,6 +20,7 @@ import sys
 from cg import evidence, report, runner
 from cg.domains import DOMAINS
 from cg.env import Env
+from cg.agents import ProviderError
 from cg.grader import grade, summarise
 from cg.scenarios import all_scenarios
 
@@ -79,14 +80,19 @@ def cmd_run(args):
                   % ", ".join(factories))
             return 2
         agent = factories[args.agent]()
-    grades = runner.run_agent(agent, scenarios)
+    try:
+        grades = runner.run_agent(agent, scenarios)
+    except ProviderError as exc:
+        print("run aborted, nothing saved: %s" % exc)
+        print("A run that never reached the model is not a result. Fix the key or "
+              "the rate limit and run it again.")
+        return 3
     s = summarise(grades)
     print(json.dumps(s, indent=1))
     if args.save:
         _write("live-%s.json" % agent.name.replace(":", "-").replace("/", "-"),
                json.dumps({"agent": agent.name, "summary": s,
-                           "grades": [{k: v for k, v in g.items() if k != "trace"}
-                                      for g in grades]}, indent=1))
+                           "grades": grades}, indent=1))
         print("saved results/live-%s.json; python3 run.py demo now shows this row"
               % agent.name)
     for g in grades:
