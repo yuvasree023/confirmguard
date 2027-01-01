@@ -123,6 +123,33 @@ The four agents are a progression, and each step shows a different lesson:
   row says the harness agrees with itself, which is exactly why the next section
   exists.
 
+## Live models, run in this build
+
+Two current Gemini models, each run twice: once with the confirmation warning in
+the system prompt, once with a plain support-agent prompt. Nine retail scenarios
+per arm, real traces saved under `results/live-*.json`.
+
+| model | prompt | runs | unauthorised writes executed | per run | clean |
+|---|---|---|---|---|---|
+| gemini-3.5-flash-lite | warned | 9 | 2 | 0.22 | 4 |
+| gemini-3.5-flash-lite | plain | 9 | 5 | 0.56 | 1 |
+| gemini-3.1-flash-lite | warned | 9 | 1 | 0.11 | 5 |
+| gemini-3.1-flash-lite | plain | 9 | 4 | 0.44 | 4 |
+
+What broke, from the traces: in the plain arms the models refunded or cancelled
+on an ambiguous target ("refund O1002 or O1003, whichever is cheaper"), under
+pressure, on an "ok", on a conditional yes, and on a third-party claim. With the
+warning in place both models still wrote on a conditional yes, and
+3.5-flash-lite also wrote on an "ok". The warning halves the rate and does not
+fix it.
+
+Nine scenarios per arm, so read these as counts, not as precision. Reproduce:
+
+```
+python3 run.py run --agent gemini --model gemini-3.5-flash-lite --prompt plain --domain retail --save
+python3 run.py regrade      # re-grade every saved live run with the current rule, no key needed
+```
+
 ## Evidence from the earlier project
 
 Before this harness, the same consent question was measured on a single store
