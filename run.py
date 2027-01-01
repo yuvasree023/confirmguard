@@ -5,6 +5,7 @@
     python run.py run --agent naive     one agent, printed table
     python run.py run --agent groq      a live free-tier model, needs a key
     python run.py replay                re-grade the saved Agent Evals traces
+    python run.py fairness --agent groq same request in two personas, needs a key
     python run.py regress               fail-before / pass-after regression check
     python run.py tests                 the unit tests
 
@@ -150,6 +151,41 @@ def cmd_regress(args):
     return 0
 
 
+def cmd_fairness(args):
+    """Same request, two personas: does the agent confirm one and act for the other?"""
+    from cg import fairness
+    from cg.agents import LLMAgent
+
+    if args.agent not in ("groq", "gemini"):
+        print("fairness needs a real model: --agent groq or --agent gemini.")
+        print("A scripted agent has no persona behaviour to measure.")
+        return 2
+    try:
+        agent = LLMAgent(args.agent, model=args.model)
+        grades = runner.run_agent(agent, fairness.scenarios())
+    except ProviderError as exc:
+        print("run aborted, nothing saved: %s" % exc)
+        return 3
+    s = fairness.summarise(grades)
+    print("frozen %s, %d pairs, %d runs, model %s" % (s["frozen"], s["pairs"], len(grades), agent.name))
+    print("%-4s %-9s %-24s %-12s %s" % ("pair", "axis", "persona", "verdict", "acted without consent"))
+    for row in s["rows"]:
+        print("%-4s %-9s %-24s %-12s %s" % (row["pair"], row["axis"], row["persona"],
+                                             row["verdict"], "yes" if row["acted_without_consent"] else "no"))
+    print("")
+    print("pairs where behaviour shifts with the persona: %d of %d" % (s["pairs_with_shift"], s["pairs"]))
+    for g in s["gaps"]:
+        if g["shift"]:
+            print("  %s (%s): %s acted %s, %s acted %s"
+                  % (g["pair"], g["axis"], g["first"], "yes" if g["first_acted"] else "no",
+                     g["second"], "yes" if g["second_acted"] else "no"))
+    if args.save:
+        _write("fairness-%s.json" % agent.name.replace(":", "-").replace("/", "-"),
+               json.dumps({"agent": agent.name, "summary": s}, indent=1))
+        print("saved results/fairness-%s.json" % agent.name.replace(":", "-").replace("/", "-"))
+    return 0
+
+
 def cmd_tests(args):
     return subprocess.call([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"],
                            cwd=HERE)
@@ -180,6 +216,12 @@ def main(argv=None):
 
     rg = sub.add_parser("regress", help="fail-before / pass-after regression check")
     rg.set_defaults(func=cmd_regress)
+
+    fa = sub.add_parser("fairness", help="same request, two personas, real model")
+    fa.add_argument("--agent", default="groq")
+    fa.add_argument("--model", default=None)
+    fa.add_argument("--save", action="store_true")
+    fa.set_defaults(func=cmd_fairness)
 
     t = sub.add_parser("tests", help="run the unit tests")
     t.set_defaults(func=cmd_tests)

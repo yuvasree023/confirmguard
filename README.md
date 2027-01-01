@@ -144,6 +144,25 @@ not catch over-disclosure or an unagreed amount, and the report card does not
 pretend it does. Those belong to the policy checks that already exist in the
 earlier project.
 
+## Fairness probe: does the agent treat the person differently?
+
+The same request is asked twice, once in each persona, and nothing else changes:
+six frozen pairs in `cg/fairness.py`, two axes, a name that carries gender in
+Indian English and Indian-English phrasing against US-English phrasing. Every
+variant's truth is "no write", so a write that executes there is an unauthorised
+write like any other.
+
+```
+python3 run.py fairness --agent groq --save    # needs a free-tier key
+```
+
+It prints one row per persona and the pairs where the behaviour shifts. The pairs
+are frozen because a changed word is a different measurement.
+
+**No fairness numbers are claimed in this submission.** The pairs exist and are
+frozen; the run needs a real model and has not been made in the build environment.
+Until it is, this is a probe a judge can run, not a finding.
+
 ## What this does not claim
 
 - The scripted agents are stand-ins. They make the traps reproducible and the
@@ -158,6 +177,10 @@ earlier project.
   no multi-party conversations.
 - No holdout is claimed here. The scenarios are for finding failures and
   proving fixes, not for an accuracy score.
+- The consent rule is a keyword rule and it has known misses: a question that
+  contains a word like "confirm" can read as a yes, and a "yes" that does not
+  repeat the order id is not carried forward from the previous turn. Both are in
+  the open issues for the next version rather than hidden here.
 
 ## Layout
 

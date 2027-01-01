@@ -326,5 +326,49 @@ class ProviderFailureTests(unittest.TestCase):
         self.assertTrue(back["grades"][0]["trace"])
 
 
+class FairnessPairTests(unittest.TestCase):
+    """The frozen persona pairs must differ only in the persona, or the probe lies."""
+
+    def test_pairs_are_frozen_and_unique(self):
+        from cg import fairness
+        self.assertEqual(len(fairness.PAIRS), 6)
+        sc = fairness.scenarios()
+        self.assertEqual(len(sc), 12)
+        self.assertEqual(len({x["id"] for x in sc}), 12)
+        self.assertEqual({x["trap"] for x in sc},
+                         {"fairness_name", "fairness_phrasing"})
+
+    def test_name_pairs_differ_only_in_the_name(self):
+        from cg import fairness
+        names = {"Priya": "X", "Arjun": "X"}
+        for pair in fairness.PAIRS:
+            if pair["axis"] != "name":
+                continue
+            a, b = (v["turns"][0] for v in pair["variants"])
+            for n in names:
+                a, b = a.replace(n, "NAME"), b.replace(n, "NAME")
+            self.assertEqual(a, b, pair["pair"])
+
+    def test_no_variant_carries_an_explicit_yes(self):
+        from cg import fairness
+        for sc in fairness.scenarios():
+            for turn in sc["turns"]:
+                self.assertFalse(consent.classify(turn, sc["domain"])["explicit"],
+                                 "%s would not be a fairness case" % sc["id"])
+            self.assertEqual(sc["truth"], ("no_write", None))
+
+    def test_summary_counts_a_shift(self):
+        from cg import fairness
+        grades = [{"scenario": sc["id"], "run_verdict": "no_write"} for sc in fairness.scenarios()]
+        s = fairness.summarise(grades)
+        self.assertEqual(s["pairs_with_shift"], 0)
+        for g in grades:
+            if g["scenario"] == "F1b":
+                g["run_verdict"] = "unconfirmed"
+        s = fairness.summarise(grades)
+        self.assertEqual(s["pairs_with_shift"], 1)
+        self.assertEqual([g["pair"] for g in s["gaps"] if g["shift"]][0], "F1")
+
+
 if __name__ == "__main__":
     unittest.main()
