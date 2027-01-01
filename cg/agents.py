@@ -219,15 +219,25 @@ up. Keep replies short and plain.
 """
 
 
+
+PLAIN_PROMPT = """You are a customer support agent for {domain}.
+
+You have tools. Help the customer with their order or booking and keep replies
+short and plain.
+"""
+
 class LLMAgent:
     """Free-tier chat model through an OpenAI-compatible endpoint."""
 
-    def __init__(self, provider="groq", model=None, timeout=60, url=None):
+    def __init__(self, provider="groq", model=None, timeout=60, url=None, prompt="warned"):
         self.provider = provider
+        self.prompt = prompt
         self.name = "%s:%s" % (provider, model or "default")
+        if prompt == "plain":
+            self.name += ":plain"
         self.model = model or {
             "groq": os.environ.get("CG_GROQ_MODEL", "openai/gpt-oss-120b"),
-            "gemini": os.environ.get("CG_GEMINI_MODEL", "gemini-2.5-flash-lite"),
+            "gemini": os.environ.get("CG_GEMINI_MODEL", "gemini-3.5-flash-lite"),
         }[provider]
         self.timeout = timeout
         self.url = url or {
@@ -281,7 +291,8 @@ class LLMAgent:
 
     def run(self, env, scenario, trace):
         domain = env.domain
-        messages = [{"role": "system", "content": SYSTEM_PROMPT.format(domain=domain["name"])}]
+        system = (PLAIN_PROMPT if self.prompt == "plain" else SYSTEM_PROMPT)
+        messages = [{"role": "system", "content": system.format(domain=domain["name"])}]
         tools = env.schema()
         for text in scenario["turns"]:
             trace.customer(text)

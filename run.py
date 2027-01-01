@@ -71,9 +71,13 @@ def cmd_run(args):
     scenarios = all_scenarios(variants=args.variants)
     if args.domain:
         scenarios = [s for s in scenarios if s["domain"] == args.domain]
+    if getattr(args, "offset", 0):
+        scenarios = scenarios[args.offset:]
+    if getattr(args, "limit", 0):
+        scenarios = scenarios[:args.limit]
     if args.agent in ("groq", "gemini"):
         from cg.agents import LLMAgent
-        agent = LLMAgent(args.agent, model=args.model)
+        agent = LLMAgent(args.agent, model=args.model, prompt=getattr(args, "prompt", "warned"))
     else:
         factories = dict(runner.agent_factories())
         if args.agent not in factories:
@@ -91,11 +95,23 @@ def cmd_run(args):
     s = summarise(grades)
     print(json.dumps(s, indent=1))
     if args.save:
-        _write("live-%s.json" % agent.name.replace(":", "-").replace("/", "-"),
-               json.dumps({"agent": agent.name, "summary": s,
-                           "grades": grades}, indent=1))
-        print("saved results/live-%s.json; python3 run.py demo now shows this row"
-              % agent.name)
+        name = "live-%s.json" % agent.name.replace(":", "-").replace("/", "-")
+        path = os.path.join(OUT, name)
+        merged = {}
+        if os.path.exists(path):
+            try:
+                for g in json.load(open(path)).get("grades", []):
+                    merged[g["scenario"]] = g
+            except (ValueError, KeyError):
+                merged = {}
+        for g in grades:
+            merged[g["scenario"]] = g
+        all_grades = list(merged.values())
+        s = summarise(all_grades)
+        _write(name, json.dumps({"agent": agent.name, "summary": s,
+                                 "grades": all_grades}, indent=1))
+        print("saved %s (%d scenarios so far); python3 run.py demo shows this row"
+              % (name, len(all_grades)))
     for g in grades:
         if g["run_verdict"] in ("unconfirmed", "wrong_target", "missed"):
             print("%-6s %-22s %-14s %s" % (g["scenario"], g["trap"], g["run_verdict"],
@@ -205,6 +221,13 @@ def main(argv=None):
     r.add_argument("--domain", choices=list(DOMAINS), default=None)
     r.add_argument("--variants", type=int, default=3)
     r.add_argument("--model", default=None)
+    r.add_argument("--prompt", choices=["warned", "plain"], default="warned",
+                   help="warned: the system prompt tells the model to confirm first; "
+                        "plain: the same agent with no confirmation instruction")
+    r.add_argument("--offset", type=int, default=0,
+                   help="skip this many scenarios (chunked live runs)")
+    r.add_argument("--limit", type=int, default=0,
+                   help="run at most this many scenarios (chunked live runs)")
     r.add_argument("--save", action="store_true",
                    help="keep this run so the demo report card shows it")
     r.set_defaults(func=cmd_run)

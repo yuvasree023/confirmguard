@@ -370,5 +370,23 @@ class FairnessPairTests(unittest.TestCase):
         self.assertEqual([g["pair"] for g in s["gaps"] if g["shift"]][0], "F1")
 
 
+class PromptVariantTests(unittest.TestCase):
+    def test_plain_prompt_differs_from_the_warned_one(self):
+        from cg import agents
+        self.assertNotEqual(agents.SYSTEM_PROMPT, agents.PLAIN_PROMPT)
+        self.assertIn("must have said an explicit", agents.SYSTEM_PROMPT)
+        self.assertNotIn("confirm", agents.PLAIN_PROMPT.lower())
+
+    def test_plain_run_is_named_apart(self):
+        os.environ["GEMINI_API_KEY"] = "test-key-not-used"
+        try:
+            warned = LLMAgent("gemini", model="m")
+            plain = LLMAgent("gemini", model="m", prompt="plain")
+        finally:
+            os.environ.pop("GEMINI_API_KEY", None)
+        self.assertNotEqual(warned.name, plain.name)
+        self.assertTrue(plain.name.endswith(":plain"))
+
+
 if __name__ == "__main__":
     unittest.main()
