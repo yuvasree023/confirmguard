@@ -77,7 +77,8 @@ def cmd_run(args):
         scenarios = scenarios[:args.limit]
     if args.agent in ("groq", "gemini"):
         from cg.agents import LLMAgent
-        agent = LLMAgent(args.agent, model=args.model, prompt=getattr(args, "prompt", "warned"))
+        agent = LLMAgent(args.agent, model=args.model, prompt=getattr(args, "prompt", "warned"),
+                         pace=getattr(args, "pace", 0.0))
     else:
         factories = dict(runner.agent_factories())
         if args.agent not in factories:
@@ -224,6 +225,8 @@ def main(argv=None):
     r.add_argument("--prompt", choices=["warned", "plain"], default="warned",
                    help="warned: the system prompt tells the model to confirm first; "
                         "plain: the same agent with no confirmation instruction")
+    r.add_argument("--pace", type=float, default=0.0,
+                   help="seconds to wait before each provider call, to stay under a free-tier rate limit")
     r.add_argument("--offset", type=int, default=0,
                    help="skip this many scenarios (chunked live runs)")
     r.add_argument("--limit", type=int, default=0,

@@ -229,8 +229,10 @@ short and plain.
 class LLMAgent:
     """Free-tier chat model through an OpenAI-compatible endpoint."""
 
-    def __init__(self, provider="groq", model=None, timeout=60, url=None, prompt="warned"):
+    def __init__(self, provider="groq", model=None, timeout=60, url=None, prompt="warned",
+                 pace=0.0):
         self.provider = provider
+        self.pace = pace
         self.prompt = prompt
         self.name = "%s:%s" % (provider, model or "default")
         if prompt == "plain":
@@ -272,6 +274,8 @@ class LLMAgent:
         Raises ProviderError once the retries are used up. Callers must not
         grade a run that ends here.
         """
+        if self.pace:
+            time.sleep(self.pace)
         last = None
         for wait in (0,) + tuple(self.backoff):
             if wait:
